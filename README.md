@@ -46,6 +46,23 @@ python3 wave_fix.py export-20260622.csv
 
 ---
 
+## Desktop App (macOS & Linux)
+
+Run `build_app.sh` once from the project directory to create a double-clickable launcher:
+
+```bash
+bash build_app.sh
+```
+
+| Platform | What it creates |
+|---|---|
+| macOS | `Wave CSV Fixer.app` on your Desktop — double-click to open the tool in your browser. The HTML is embedded in the bundle so it's self-contained. |
+| Linux | `wave-csv-fixer.sh` (launcher script) + `wave-csv-fixer.desktop` installed to `~/.local/share/applications/` so "Wave CSV Fixer" appears in your application menu. |
+
+> **macOS note:** the first launch may show a security warning. Right-click the app → **Open** → **Open** to allow it once.
+
+---
+
 ## Which tool should I use?
 
 | Situation | Tool |

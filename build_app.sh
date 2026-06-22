@@ -1,110 +1,102 @@
 #!/bin/bash
-# build_app.sh — run this once to create MergeCSVColumns.app on your Desktop
+# build_app.sh — creates a launchable desktop app from merge-csv.html
+#   macOS : Wave CSV Fixer.app on your Desktop (HTML embedded in bundle)
+#   Linux : launcher script + .desktop entry installed to ~/.local/share/applications
 
 set -e
+PROJ_DIR="$(cd "$(dirname "$0")" && pwd)"
+HTML_SRC="$PROJ_DIR/merge-csv.html"
 
-APP="$HOME/Desktop/Wave CSV Fixer.app"
-SCRIPT_DIR="$APP/Contents/Resources"
-MACOS_DIR="$APP/Contents/MacOS"
+# ─── macOS ──────────────────────────────────────────────────────────────────
+if [[ "$(uname)" == "Darwin" ]]; then
 
-echo "Building Wave CSV Fixer.app..."
+  APP="$HOME/Desktop/Wave CSV Fixer.app"
+  RESOURCES="$APP/Contents/Resources"
+  MACOS_BIN="$APP/Contents/MacOS"
 
-# ── App bundle structure ───────────────────────────────────────────────────
-mkdir -p "$SCRIPT_DIR"
-mkdir -p "$MACOS_DIR"
+  echo "Building Wave CSV Fixer.app …"
+  rm -rf "$APP"
+  mkdir -p "$RESOURCES" "$MACOS_BIN"
 
-# ── Info.plist ─────────────────────────────────────────────────────────────
-cat > "$APP/Contents/Info.plist" << 'PLIST'
+  # Embed the HTML so the bundle is self-contained
+  cp "$HTML_SRC" "$RESOURCES/merge-csv.html"
+
+  cat > "$APP/Contents/Info.plist" << 'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>WaveCSVFixer</string>
+    <string>Wave CSV Fixer</string>
     <key>CFBundleIdentifier</key>
-    <string>com.maker9.wavecsvfixer</string>
+    <string>com.lala.wavecsvfixer</string>
     <key>CFBundleVersion</key>
     <string>1.0</string>
     <key>CFBundleExecutable</key>
     <string>run</string>
     <key>CFBundleIconFile</key>
     <string></string>
-    <key>CFBundleDocumentTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleTypeExtensions</key>
-            <array>
-                <string>csv</string>
-            </array>
-            <key>CFBundleTypeName</key>
-            <string>CSV File</string>
-            <key>CFBundleTypeRole</key>
-            <string>Viewer</string>
-        </dict>
-    </array>
 </dict>
 </plist>
 PLIST
 
-# ── Python processing script ───────────────────────────────────────────────
-cat > "$SCRIPT_DIR/wave_fix.py" << 'PYEOF'
-#!/usr/bin/env python3
-import csv, sys, os
-
-def merge_columns(input_path):
-    output_path = os.path.splitext(input_path)[0] + "_merged.csv"
-    with open(input_path, newline='', encoding='utf-8-sig') as infile:
-        rows = list(csv.reader(infile))
-    rows = [r for r in rows if any(field.strip() for field in r)]
-    if not rows:
-        return f"No data in {os.path.basename(input_path)}"
-    max_cols = max(len(r) for r in rows)
-    if max_cols < 5:
-        return f"ERROR: {os.path.basename(input_path)} has only {max_cols} columns — need at least 5."
-    merged_rows = []
-    for row in rows:
-        while len(row) < 5:
-            row.append('')
-        col4, col5 = row[3], row[4]
-        merged = (col4 + ' ' + col5).strip() if (col4 and col5) else (col4 or col5)
-        merged_rows.append(row[:3] + [merged] + row[5:])
-    with open(output_path, 'w', newline='', encoding='utf-8') as outfile:
-        csv.writer(outfile, quoting=csv.QUOTE_MINIMAL).writerows(merged_rows)
-    return f"Saved: {output_path}"
-
-messages = []
-for path in sys.argv[1:]:
-    if not os.path.isfile(path):
-        messages.append(f"Not a file: {path}")
-    elif not path.lower().endswith('.csv'):
-        messages.append(f"Skipped (not .csv): {os.path.basename(path)}")
-    else:
-        messages.append(merge_columns(path))
-
-msg = "\n".join(messages) if messages else "No CSV files received."
-# Show result via osascript dialog
-import subprocess
-subprocess.run(["osascript", "-e",
-    f'display dialog "{msg}" buttons {{"OK"}} default button "OK" with title "Merge CSV Columns"'])
-PYEOF
-
-# ── Launcher shell script (the actual executable) ──────────────────────────
-cat > "$MACOS_DIR/run" << 'SHEOF'
+  cat > "$MACOS_BIN/run" << 'SHEOF'
 #!/bin/bash
-SCRIPT="$(dirname "$0")/../Resources/wave_fix.py"
-# Pass all dropped files as arguments
-/usr/bin/python3 "$SCRIPT" "$@"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+open "$DIR/../Resources/merge-csv.html"
 SHEOF
 
-chmod +x "$MACOS_DIR/run"
+  chmod +x "$MACOS_BIN/run"
 
-echo ""
-echo "✅  Done! Wave CSV Fixer.app is on your Desktop."
-echo ""
-echo "HOW TO USE:"
-echo "  Drag one or more .csv files onto Wave CSV Fixer.app"
-echo "  Output files are saved next to each input as  filename_merged.csv"
-echo ""
-echo "NOTE: macOS may show a security warning the first time."
-echo "  If so: right-click the app → Open → Open (to allow it once)."
+  echo ""
+  echo "✅  Done!  Wave CSV Fixer.app is on your Desktop."
+  echo "    Double-click it to open the tool in your default browser."
+  echo ""
+  echo "NOTE: macOS may show a security warning the first time."
+  echo "  Right-click the app → Open → Open  to allow it once."
+
+# ─── Linux ──────────────────────────────────────────────────────────────────
+elif [[ "$(uname)" == "Linux" ]]; then
+
+  LAUNCHER="$PROJ_DIR/wave-csv-fixer.sh"
+  DESKTOP_SRC="$PROJ_DIR/wave-csv-fixer.desktop"
+  APPS_DIR="$HOME/.local/share/applications"
+
+  echo "Building Wave CSV Fixer launcher …"
+
+  cat > "$LAUNCHER" << 'SHEOF'
+#!/bin/bash
+DIR="$(cd "$(dirname "$0")" && pwd)"
+xdg-open "$DIR/merge-csv.html"
+SHEOF
+  chmod +x "$LAUNCHER"
+
+  # Absolute path to launcher baked into the .desktop file at build time
+  cat > "$DESKTOP_SRC" << DEOF
+[Desktop Entry]
+Version=1.0
+Name=Wave CSV Fixer
+Comment=Merge withdrawal/deposit CSV columns for Wave accounting import
+Exec=$LAUNCHER
+Type=Application
+Terminal=false
+Categories=Office;Utility;
+DEOF
+
+  mkdir -p "$APPS_DIR"
+  cp "$DESKTOP_SRC" "$APPS_DIR/wave-csv-fixer.desktop"
+  command -v update-desktop-database &>/dev/null && update-desktop-database "$APPS_DIR"
+
+  echo ""
+  echo "✅  Done!"
+  echo "    Launcher : $LAUNCHER"
+  echo "    App menu : $APPS_DIR/wave-csv-fixer.desktop"
+  echo ""
+  echo "You can now find 'Wave CSV Fixer' in your application menu,"
+  echo "or double-click wave-csv-fixer.desktop in your file manager."
+
+else
+  echo "Unsupported OS: $(uname)" >&2
+  exit 1
+fi
