@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wave CSV Import Sucks!</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0f1117;
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2.5rem 1.5rem;
+  }
+
+  h1 {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 2rem;
+  }
+
+  /* ── Drop zone ── */
+  #drop-zone {
+    width: 100%;
+    max-width: 480px;
+    border: 2px dashed #334155;
+    border-radius: 12px;
+    padding: 3.5rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+  #drop-zone.drag-over { border-color: #38bdf8; background: rgba(56,189,248,0.06); }
+  #drop-zone .icon { font-size: 2.2rem; margin-bottom: 0.75rem; display: block; opacity: 0.45; }
+  #drop-zone p { color: #64748b; font-size: 0.9rem; line-height: 1.6; }
+  #drop-zone p strong { color: #94a3b8; }
+  #drop-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+  /* ── Instruction banner ── */
+  #instruction {
+    display: none;
+    width: 100%;
+    max-width: 900px;
+    margin-bottom: 1rem;
+    background: #1e293b;
+    border-radius: 10px;
+    padding: 1rem 1.5rem;
+    display: none;
+    align-items: center;
+    gap: 1rem;
+  }
+  #instruction .step-badge {
+    background: #38bdf8;
+    color: #0f1117;
+    font-weight: 800;
+    font-size: 0.75rem;
+    border-radius: 999px;
+    padding: 0.25rem 0.65rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  #instruction .step-badge.deposit { background: #4ade80; }
+  #instruction .step-text { font-size: 0.9rem; color: #cbd5e1; line-height: 1.4; }
+  #instruction .step-text strong { color: #f8fafc; }
+
+  /* ── Table wrapper ── */
+  #table-wrap {
+    display: none;
+    width: 100%;
+    max-width: 900px;
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 55vh;
+    border-radius: 10px;
+    border: 1px solid #1e293b;
+  }
+
+  table { border-collapse: collapse; font-size: 0.82rem; white-space: nowrap; width: 100%; }
+
+  thead tr { position: sticky; top: 0; z-index: 10; }
+
+  th {
+    background: #1e293b;
+    color: #94a3b8;
+    padding: 0.6rem 1rem;
+    text-align: left;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    user-select: none;
+    border-bottom: 2px solid #0f1117;
+    transition: background 0.15s, color 0.15s;
+    position: relative;
+  }
+  th:hover { background: #273548; color: #e2e8f0; }
+  th .col-label { display: none; }
+
+  th.selected-withdrawal {
+    background: #0c2d48;
+    color: #38bdf8;
+    border-bottom: 2px solid #38bdf8;
+  }
+  th.selected-deposit {
+    background: #0d3321;
+    color: #4ade80;
+    border-bottom: 2px solid #4ade80;
+  }
+
+  td {
+    padding: 0.42rem 1rem;
+    border-bottom: 1px solid #1a2535;
+    color: #94a3b8;
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 0.78rem;
+  }
+  tr:hover td { background: #141c28; }
+
+  td.col-withdrawal { color: #38bdf8; background: rgba(56,189,248,0.04); }
+  td.col-deposit    { color: #4ade80; background: rgba(74,222,128,0.04); }
+
+  /* ── Bottom bar ── */
+  #bottom-bar {
+    width: 100%;
+    max-width: 900px;
+    margin-top: 0.75rem;
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  #selection-summary {
+    width: 100%;
+    max-width: 900px;
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+    color: #64748b;
+  }
+  #selection-summary span { font-weight: 600; }
+  #selection-summary .w { color: #38bdf8; }
+  #selection-summary .d { color: #4ade80; }
+
+  /* ── Step nav ── */
+  #step-nav { display: flex; align-items: center; gap: 0.35rem; }
+  .step-arrow { color: #334155; font-size: 1rem; user-select: none; }
+  .step-btn {
+    background: none;
+    border: 1px solid #334155;
+    color: #475569;
+    border-radius: 7px;
+    padding: 0.5rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .step-btn:disabled { opacity: 0.3; cursor: default; }
+  .step-btn.done { border-color: #475569; color: #94a3b8; cursor: pointer; }
+  .step-btn.done:hover { border-color: #94a3b8; color: #e2e8f0; background: #1a2535; }
+  .step-btn.active { border-color: #38bdf8; color: #38bdf8; cursor: default; background: rgba(56,189,248,0.07); }
+  #merge-btn.active { background: #38bdf8; color: #0f1117; cursor: pointer; border-color: #38bdf8; }
+  #merge-btn.active:hover { background: #7dd3fc; }
+
+  /* ── Status ── */
+  #status {
+    margin-top: 1rem;
+    font-size: 0.85rem;
+    color: #38bdf8;
+    text-align: center;
+    font-family: "SF Mono", monospace;
+  }
+  #status.error   { color: #f87171; }
+  #status.success { color: #4ade80; }
+</style>
+</head>
+<body>
+
+<h1>Wave CSV Import Sucks!</h1>
+
+<div id="bottom-bar">
+  <div id="step-nav">
+    <button id="upload-btn" class="step-btn active">Upload</button>
+    <span class="step-arrow">›</span>
+    <button id="withdrawal-btn" class="step-btn" disabled>Withdrawal</button>
+    <span class="step-arrow">›</span>
+    <button id="deposit-btn" class="step-btn" disabled>Deposit</button>
+    <span class="step-arrow">›</span>
+    <button id="merge-btn" class="step-btn" disabled>Merge &amp; Download</button>
+  </div>
+</div>
+
+<div id="drop-zone">
+  <span class="icon">📄</span>
+  <p><strong>Drop a CSV file here</strong><br>or click to choose one</p>
+  <input type="file" accept=".csv" id="file-input">
+</div>
+
+<div id="status"></div>
+
+<div id="instruction"></div>
+<div id="table-wrap"></div>
+
+<div id="selection-summary"></div>
+
+<script>
+  const dropZone   = document.getElementById('drop-zone');
+  const fileInput  = document.getElementById('file-input');
+  const instruction= document.getElementById('instruction');
+  const tableWrap  = document.getElementById('table-wrap');
+  const bottomBar     = document.getElementById('bottom-bar');
+  const summary       = document.getElementById('selection-summary');
+  const uploadBtn     = document.getElementById('upload-btn');
+  const withdrawalBtn = document.getElementById('withdrawal-btn');
+  const depositBtn    = document.getElementById('deposit-btn');
+  const mergeBtn      = document.getElementById('merge-btn');
+  const status        = document.getElementById('status');
+
+  let parsedRows = [], colCount = 0, fileName = '';
+  let withdrawalCol = null, depositCol = null;
+
+  // ── Drag & drop ──────────────────────────────────────────────────────────
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+
+  // ── CSV parser ───────────────────────────────────────────────────────────
+  function parseCSV(text) {
+    const rows = [];
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const row = []; let inQ = false, field = '';
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') { if (inQ && line[i+1]==='"') { field+='"'; i++; } else inQ=!inQ; }
+        else if (ch===',' && !inQ) { row.push(field); field=''; }
+        else field += ch;
+      }
+      row.push(field);
+      if (row.every(f => f.trim()==='')) continue;
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function toCSVLine(row) {
+    return row.map(f => (f.includes(',')||f.includes('"')||f.includes('\n')) ? '"'+f.replace(/"/g,'""')+'"' : f).join(',');
+  }
+
+  function escapeHtml(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── Load file ────────────────────────────────────────────────────────────
+  function loadFile(file) {
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      showStatus('error', '✗ Please drop a .csv file.'); return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      parsedRows = parseCSV(e.target.result);
+      fileName = file.name;
+      if (!parsedRows.length) { showStatus('error', '✗ File is empty.'); return; }
+      colCount = Math.max(...parsedRows.map(r => r.length));
+      withdrawalCol = null; depositCol = null;
+      dropZone.style.display = 'none';
+      renderTable();
+      showInstruction('withdrawal');
+      updateSummary();
+      updateStepNav();
+    };
+    reader.readAsText(file);
+  }
+
+  // ── Render scrollable table ──────────────────────────────────────────────
+  function renderTable() {
+    const headers = Array.from({length: colCount}, (_, i) => {
+      return `<th data-col="${i}" onclick="pickCol(${i})">
+        <span class="col-name">Col ${i+1}</span>
+      </th>`;
+    }).join('');
+
+    const bodyRows = parsedRows.map(row =>
+      `<tr>${Array.from({length: colCount}, (_, i) =>
+        `<td data-col="${i}">${escapeHtml(row[i]??'')}</td>`
+      ).join('')}</tr>`
+    ).join('');
+
+    tableWrap.innerHTML = `<table><thead><tr>${headers}</tr></thead><tbody>${bodyRows}</tbody></table>`;
+    tableWrap.style.display = 'block';
+  }
+
+  // ── Column click ─────────────────────────────────────────────────────────
+  function pickCol(i) {
+    if (withdrawalCol === null) {
+      withdrawalCol = i;
+      highlightCol(i, 'withdrawal');
+      showInstruction('deposit');
+    } else if (depositCol === null) {
+      if (i === withdrawalCol) {
+        showStatus('error', '✗ Pick a different column for deposit.');
+        return;
+      }
+      depositCol = i;
+      highlightCol(i, 'deposit');
+      showInstruction('done');
+    } else {
+      // Allow re-picking: clicking a header resets and starts over
+      withdrawalCol = null; depositCol = null;
+      clearHighlights();
+      withdrawalCol = i;
+      highlightCol(i, 'withdrawal');
+      showInstruction('deposit');
+    }
+    updateSummary();
+    updateStepNav();
+    showStatus('', '');
+  }
+
+  function highlightCol(i, type) {
+    document.querySelectorAll(`th[data-col="${i}"]`).forEach(el => {
+      el.classList.add(`selected-${type}`);
+      const nameSpan = el.querySelector('.col-name');
+      if (nameSpan) nameSpan.textContent = type === 'withdrawal' ? 'Withdrawal' : 'Deposit';
+    });
+    document.querySelectorAll(`td[data-col="${i}"]`).forEach(el => {
+      el.classList.add(`col-${type}`);
+    });
+  }
+
+  function clearHighlights() {
+    document.querySelectorAll('th').forEach(el => {
+      el.classList.remove('selected-withdrawal','selected-deposit');
+      const nameSpan = el.querySelector('.col-name');
+      if (nameSpan) nameSpan.textContent = `Col ${+el.dataset.col + 1}`;
+    });
+    document.querySelectorAll('td').forEach(el => {
+      el.classList.remove('col-withdrawal','col-deposit');
+    });
+  }
+
+  // ── Instruction banner ───────────────────────────────────────────────────
+  function showInstruction(step) {
+    instruction.style.display = 'flex';
+    if (step === 'withdrawal') {
+      instruction.innerHTML = `
+        <span class="step-badge">Step 1 of 2</span>
+        <span class="step-text">Click a <strong>column header</strong> to select the <strong>withdrawal</strong> column — the one with money going out.</span>`;
+    } else if (step === 'deposit') {
+      instruction.innerHTML = `
+        <span class="step-badge deposit">Step 2 of 2</span>
+        <span class="step-text">Now click a column header to select the <strong>deposit</strong> column — money coming in. Click any header again to start over.</span>`;
+    } else {
+      instruction.innerHTML = `
+        <span class="step-badge deposit">✓ Ready</span>
+        <span class="step-text">Both columns selected. Hit <strong>Merge &amp; Download</strong> — or click any column header to reselect.</span>`;
+    }
+  }
+
+  function updateSummary() {
+    const wLabel = withdrawalCol !== null ? `Col ${withdrawalCol+1}` : '—';
+    const dLabel = depositCol    !== null ? `Col ${depositCol+1}`    : '—';
+    summary.innerHTML = parsedRows.length
+      ? `Withdrawal: <span class="w">${wLabel}</span> &nbsp;&nbsp; Deposit: <span class="d">${dLabel}</span>`
+      : '';
+  }
+
+  function updateStepNav() {
+    const hasFile = parsedRows.length > 0;
+    const hasW    = withdrawalCol !== null;
+    const hasD    = depositCol    !== null;
+
+    uploadBtn.className     = 'step-btn ' + (hasFile ? 'done' : 'active');
+    uploadBtn.disabled      = false;
+
+    withdrawalBtn.disabled  = !hasFile;
+    withdrawalBtn.className = 'step-btn ' + (!hasFile ? '' : hasW ? 'done' : 'active');
+
+    depositBtn.disabled     = !hasW;
+    depositBtn.className    = 'step-btn ' + (!hasW ? '' : hasD ? 'done' : 'active');
+
+    mergeBtn.disabled       = !hasD;
+    mergeBtn.className      = 'step-btn ' + (hasD ? 'active' : '');
+  }
+
+  // ── Merge & download ─────────────────────────────────────────────────────
+  mergeBtn.addEventListener('click', () => {
+    const lo = Math.min(withdrawalCol, depositCol);
+    const hi = Math.max(withdrawalCol, depositCol);
+
+    const merged = parsedRows.map(row => {
+      while (row.length <= hi) row.push('');
+      const valA = row[withdrawalCol], valB = row[depositCol];
+      const combined = (valA && valB) ? (valA + ' ' + valB).trim() : (valA || valB);
+      const out = [...row];
+      out[lo] = combined;
+      out.splice(hi, 1);
+      return out;
+    });
+
+    const csvText = merged.map(toCSVLine).join('\n');
+    const blob = new Blob([csvText], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const outName = fileName.replace(/\.csv$/i, '_merged.csv');
+    const a = document.createElement('a');
+    a.href = url; a.download = outName; a.click();
+    URL.revokeObjectURL(url);
+
+    showStatus('success', `✓ Downloaded ${outName}  (${merged.length} rows)`);
+  });
+
+  // ── Step nav handlers ─────────────────────────────────────────────────────
+  uploadBtn.addEventListener('click', () => {
+    if (!uploadBtn.classList.contains('done')) return;
+    parsedRows = []; colCount = 0; withdrawalCol = null; depositCol = null;
+    tableWrap.style.display = 'none'; tableWrap.innerHTML = '';
+    instruction.style.display = 'none';
+    dropZone.style.display = '';
+    fileInput.value = '';
+    summary.innerHTML = '';
+    showStatus('', '');
+    updateStepNav();
+  });
+
+  withdrawalBtn.addEventListener('click', () => {
+    if (!withdrawalBtn.classList.contains('done')) return;
+    withdrawalCol = null; depositCol = null;
+    clearHighlights();
+    showInstruction('withdrawal');
+    updateSummary();
+    showStatus('', '');
+    updateStepNav();
+  });
+
+  depositBtn.addEventListener('click', () => {
+    if (!depositBtn.classList.contains('done')) return;
+    if (depositCol !== null) {
+      document.querySelectorAll(`th[data-col="${depositCol}"]`).forEach(el => {
+        el.classList.remove('selected-deposit');
+        const ns = el.querySelector('.col-name');
+        if (ns) ns.textContent = `Col ${depositCol + 1}`;
+      });
+      document.querySelectorAll(`td[data-col="${depositCol}"]`).forEach(el => el.classList.remove('col-deposit'));
+    }
+    depositCol = null;
+    showInstruction('deposit');
+    updateSummary();
+    showStatus('', '');
+    updateStepNav();
+  });
+
+  function showStatus(type, msg) {
+    status.className = type;
+    status.textContent = msg;
+  }
+</script>
+</body>
+</html>
